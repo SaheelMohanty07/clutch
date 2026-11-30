@@ -121,11 +121,9 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
   );
 
   const resetDemo = useCallback(() => {
-    update((prev) => ({
-      ...prev,
-      dayOffset: 0,
-    }));
-  }, [update]);
+    localPlannerStorage.clear();
+    localPlannerStorage.save(getSampleState());
+  }, []);
 
   const addExam = useCallback(
     (name: string, date: ISODate) => {
