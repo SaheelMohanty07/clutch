@@ -96,7 +96,7 @@
   border: 0;
   border-radius: 9px;
   background: transparent;
-  color: #777d78;
+  color: #858b86;
   padding: 11px 12px;
   font-size: 14px;
   font-weight: 650;
@@ -154,7 +154,7 @@
 
 .student small {
   color: #666c67;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 main {
@@ -180,7 +180,7 @@ main {
   align-items: center;
   gap: 8px;
   color: #676c68;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 1.2px;
 }
@@ -272,7 +272,7 @@ main {
 .eyebrow {
   margin: 0 0 9px;
   color: #696f69;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 850;
   letter-spacing: 1.4px;
 }
@@ -357,7 +357,7 @@ h1 {
   align-items: center;
   gap: 8px;
   color: #bef448;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 900;
   letter-spacing: 1.2px;
 }
@@ -390,12 +390,12 @@ h1 {
 
 .status-main span {
   color: #626863;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .versus {
   color: #404540;
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .slack-line {
@@ -403,7 +403,7 @@ h1 {
   justify-content: space-between;
   margin-top: 10px;
   color: #747a75;
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .slack-line span:last-child {
@@ -439,7 +439,7 @@ h1 {
   align-items: center;
   justify-content: space-between;
   color: #727873;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .card-heading strong {
@@ -470,8 +470,8 @@ h1 {
   align-items: center;
   gap: 6px;
   margin: 13px 0 0;
-  color: #6f7570;
-  font-size: 9px;
+  color: #858b86;
+  font-size: 11px;
 }
 
 .next-exam-card > strong {
@@ -485,7 +485,7 @@ h1 {
   background: rgba(190, 244, 72, 0.1);
   color: #bdf348;
   padding: 4px 7px;
-  font-size: 7px;
+  font-size: 11px;
   font-weight: 900;
   letter-spacing: 0.6px;
   white-space: nowrap;
@@ -506,8 +506,8 @@ h1 {
   align-items: center;
   justify-content: space-between;
   margin-top: 10px;
-  color: #6f7570;
-  font-size: 9px;
+  color: #858b86;
+  font-size: 11px;
 }
 
 .exam-meta span {
@@ -545,8 +545,8 @@ h1 {
 }
 
 .total-time {
-  color: #646a65;
-  font-size: 10px;
+  color: #858b86;
+  font-size: 11px;
 }
 
 .blocks {
@@ -570,13 +570,13 @@ h1 {
 
 .time-column strong {
   color: #a1a7a1;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .time-column span {
   margin-top: 3px;
   color: #4e544f;
-  font-size: 8px;
+  font-size: 11px;
 }
 
 .time-column i {
@@ -605,7 +605,7 @@ h1 {
   align-items: center;
   gap: 7px;
   color: #949a95;
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 750;
   text-transform: uppercase;
   letter-spacing: 0.7px;
@@ -647,8 +647,8 @@ h1 {
   display: flex;
   align-items: center;
   gap: 5px;
-  color: #646a65;
-  font-size: 9px;
+  color: #858b86;
+  font-size: 11px;
 }
 
 .check-actions {
@@ -664,8 +664,8 @@ h1 {
   border-radius: 6px;
   background: #181b18;
   padding: 5px 7px;
-  color: #6f756f;
-  font-size: 8px;
+  color: #858b86;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -750,7 +750,7 @@ h1 {
   height: 34px;
   place-items: center;
   border-radius: 8px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 900;
 }
 
@@ -782,14 +782,14 @@ h1 {
 
 .exam-item-top strong {
   overflow: hidden;
-  font-size: 10px;
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .exam-item-top small {
   color: #656b66;
-  font-size: 8px;
+  font-size: 11px;
 }
 
 .mini-track {
@@ -813,8 +813,8 @@ h1 {
   display: flex;
   justify-content: space-between;
   margin-top: 6px;
-  color: #575d58;
-  font-size: 7px;
+  color: #858b86;
+  font-size: 11px;
 }
 
 .sacrifice-panel {
@@ -849,7 +849,7 @@ h1 {
 .sacrifice-panel > p {
   margin: 13px 0 0 44px;
   color: #737973;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.5;
 }
 
@@ -869,7 +869,7 @@ h1 {
   justify-content: space-between;
   margin: 13px 0 0 44px;
   color: #8c928c;
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .cut-row strong {
@@ -940,7 +940,7 @@ h1 {
 
 .field-grid label {
   color: #858b85;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
 }
 
@@ -981,7 +981,7 @@ h1 {
 .off-days p {
   margin: 4px 0 12px;
   color: #676d68;
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .day-row {
@@ -998,7 +998,7 @@ h1 {
   border-radius: 8px;
   background: #191c19;
   color: #868c86;
-  font-size: 10px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -1163,6 +1163,7 @@ h1 {
   .check-actions button {
     flex: 1;
     justify-content: center;
+    min-height: 36px;
     padding-block: 7px;
   }
 
@@ -1189,8 +1190,8 @@ h1 {
     align-items: center;
     flex-direction: column;
     gap: 3px;
-    color: #5f655f;
-    font-size: 8px;
+    color: #858b86;
+    font-size: 11px;
     font-weight: 750;
     text-decoration: none;
   }
@@ -1275,7 +1276,7 @@ h1 {
   background: #191c19;
   color: #c7cbc6;
   padding: 6px 10px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
   cursor: pointer;
 }
