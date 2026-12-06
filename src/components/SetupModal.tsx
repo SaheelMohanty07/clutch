@@ -1,12 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
+import { formatShortDate } from "@/lib/dayState";
+import type { ISODate } from "@/lib/replan";
 
 export interface SetupValues {
+  name?: string;
   hoursPerDay: number;
   bufferPct: number;
   offWeekdays: number[];
+  offDates: ISODate[];
+  startTime: string;
+  breakMinutes: number;
 }
 
 export function SetupModal({
@@ -18,11 +24,26 @@ export function SetupModal({
   onSave: (values: SetupValues) => void;
   onClose: () => void;
 }) {
+  const firstInputRef = useRef<HTMLInputElement>(null);
+  const [name, setName] = useState(initial.name ?? "");
   const [hoursPerDay, setHoursPerDay] = useState(String(initial.hoursPerDay));
   const [slackPct, setSlackPct] = useState(
     String(Math.round(initial.bufferPct * 100))
   );
+  const [startTime, setStartTime] = useState(initial.startTime);
+  const [breakMinutes, setBreakMinutes] = useState(String(initial.breakMinutes));
   const [offWeekdays, setOffWeekdays] = useState<number[]>(initial.offWeekdays);
+  const [offDates, setOffDates] = useState<ISODate[]>(initial.offDates);
+  const [newOffDate, setNewOffDate] = useState("");
+
+  useEffect(() => {
+    firstInputRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   function toggleWeekday(dayIndex: number) {
     setOffWeekdays((current) =>
@@ -32,10 +53,22 @@ export function SetupModal({
     );
   }
 
+  function addOffDate() {
+    if (!newOffDate || offDates.includes(newOffDate)) return;
+    setOffDates((current) => [...current, newOffDate].sort());
+    setNewOffDate("");
+  }
+
+  function removeOffDate(date: ISODate) {
+    setOffDates((current) => current.filter((d) => d !== date));
+  }
+
   function handleSave() {
     const parsedHours = parseFloat(hoursPerDay);
     const parsedSlack = parseFloat(slackPct);
+    const parsedBreak = parseInt(breakMinutes, 10);
     onSave({
+      name: name.trim() || undefined,
       hoursPerDay:
         Number.isFinite(parsedHours) && parsedHours >= 0.5
           ? parsedHours
@@ -45,6 +78,12 @@ export function SetupModal({
           ? parsedSlack / 100
           : initial.bufferPct,
       offWeekdays,
+      offDates,
+      startTime: startTime || initial.startTime,
+      breakMinutes:
+        Number.isFinite(parsedBreak) && parsedBreak >= 0
+          ? parsedBreak
+          : initial.breakMinutes,
     });
     onClose();
   }
@@ -71,6 +110,21 @@ export function SetupModal({
             <Icon name="close" />
           </button>
         </div>
+
+        <div className="field-stack">
+          <label className="field-label">
+            Your name
+            <input
+              ref={firstInputRef}
+              type="text"
+              className="field-input"
+              placeholder="Optional"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
+        </div>
+
         <div className="field-grid">
           <label>
             Study hours / day
@@ -97,6 +151,29 @@ export function SetupModal({
             </div>
           </label>
         </div>
+
+        <div className="field-grid">
+          <label>
+            Study starts at
+            <input
+              type="time"
+              value={startTime}
+              onChange={(e) => setStartTime(e.target.value)}
+            />
+          </label>
+          <label>
+            Break between blocks (min)
+            <input
+              type="number"
+              value={breakMinutes}
+              min="0"
+              max="120"
+              step="5"
+              onChange={(e) => setBreakMinutes(e.target.value)}
+            />
+          </label>
+        </div>
+
         <div className="off-days">
           <div>
             <strong>Off days</strong>
@@ -115,6 +192,45 @@ export function SetupModal({
             ))}
           </div>
         </div>
+
+        <div className="off-days">
+          <div>
+            <strong>One-off days</strong>
+          </div>
+          <div className="date-add-row">
+            <input
+              type="date"
+              aria-label="One-off off date"
+              className="field-input"
+              value={newOffDate}
+              onChange={(e) => setNewOffDate(e.target.value)}
+            />
+            <button
+              type="button"
+              className="setup-button"
+              onClick={addOffDate}
+            >
+              Add
+            </button>
+          </div>
+          {offDates.length > 0 && (
+            <div className="date-chips">
+              {offDates.map((d) => (
+                <button
+                  type="button"
+                  key={d}
+                  className="date-chip"
+                  onClick={() => removeOffDate(d)}
+                  aria-label={`Remove ${d}`}
+                >
+                  <span>{formatShortDate(d)}</span>
+                  <Icon name="close" size={12} />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
         <button
           type="button"
           className="primary-button full"

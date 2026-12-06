@@ -78,7 +78,7 @@ export default function HomePage() {
         <p className="hero-copy">
           Load a sample subject to see how Clutch works, or add your own exams.
         </p>
-        <div className="check-actions" style={{ marginTop: 22, gap: 10 }}>
+        <div className="empty-actions">
           <button type="button" className="demo-button" onClick={loadSample}>
             Load sample subject
           </button>

@@ -47,17 +47,26 @@ export function AppShell({ children }: { children: ReactNode }) {
       {showSetup && (
         <SetupModal
           initial={{
+            name: state.profile.name,
             hoursPerDay: state.settings.hoursPerDay,
             bufferPct: state.settings.bufferPct,
             offWeekdays: state.settings.offWeekdays,
+            offDates: state.settings.offDates,
+            startTime: state.settings.startTime,
+            breakMinutes: state.settings.breakMinutes,
           }}
           onSave={(vals) => {
-            saveSetup(state.profile, {
-              ...state.settings,
-              hoursPerDay: vals.hoursPerDay,
-              bufferPct: vals.bufferPct,
-              offWeekdays: vals.offWeekdays,
-            });
+            saveSetup(
+              { name: vals.name },
+              {
+                hoursPerDay: vals.hoursPerDay,
+                bufferPct: vals.bufferPct,
+                offWeekdays: vals.offWeekdays,
+                offDates: vals.offDates,
+                startTime: vals.startTime,
+                breakMinutes: vals.breakMinutes,
+              }
+            );
           }}
           onClose={() => setShowSetup(false)}
         />

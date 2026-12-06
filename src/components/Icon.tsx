@@ -7,11 +7,13 @@ export type IconName =
   | "check"
   | "clock"
   | "close"
+  | "pencil"
   | "plus"
   | "rotate"
   | "settings"
   | "spark"
-  | "target";
+  | "target"
+  | "trash";
 
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   const paths: Record<IconName, ReactNode> = {
@@ -31,6 +33,9 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
       </>
     ),
     close: <path d="m6 6 12 12M18 6 6 18" />,
+    pencil: (
+      <path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3Z" />
+    ),
     plus: <path d="M12 5v14M5 12h14" />,
     rotate: (
       <>
@@ -52,6 +57,13 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
         <circle cx="12" cy="12" r="9" />
         <circle cx="12" cy="12" r="4" />
         <path d="M12 3v3M21 12h-3M12 21v-3M3 12h3" />
+      </>
+    ),
+    trash: (
+      <>
+        <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
+        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+        <path d="M10 11v6M14 11v6" />
       </>
     ),
   };

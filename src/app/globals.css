@@ -411,13 +411,22 @@ h1 {
   font-weight: 750;
 }
 
-.status-card.risk .status-top,
-.status-card.risk .slack-line span:last-child {
+.status-card.tight .status-top,
+.status-card.tight .slack-line span:last-child {
   color: #ffad49;
 }
 
-.status-card.risk::after {
+.status-card.tight::after {
   background: rgba(255, 173, 73, 0.07);
+}
+
+.status-card.risk .status-top,
+.status-card.risk .slack-line span:last-child {
+  color: #ef7e76;
+}
+
+.status-card.risk::after {
+  background: rgba(239, 126, 118, 0.07);
 }
 
 .progress-card,
@@ -483,13 +492,13 @@ h1 {
 }
 
 .risk-pill {
-  background: rgba(255, 168, 62, 0.12);
-  color: #ffab45;
+  background: rgba(239, 126, 118, 0.12);
+  color: #ef7e76;
 }
 
 .tight-pill {
-  background: rgba(177, 142, 255, 0.12);
-  color: #b798ff;
+  background: rgba(255, 168, 62, 0.12);
+  color: #ffab45;
 }
 
 .exam-meta {
@@ -611,6 +620,14 @@ h1 {
 
 .subject-line.violet > span {
   background: #a885ff;
+}
+
+.subject-line.cyan > span {
+  background: #5ec8e5;
+}
+
+.subject-line.pink > span {
+  background: #f088b6;
 }
 
 .block-card h3 {
@@ -747,6 +764,16 @@ h1 {
   color: #b698ff;
 }
 
+.cyan-bg {
+  background: #1b2f36;
+  color: #5ec8e5;
+}
+
+.pink-bg {
+  background: #3a2230;
+  color: #f088b6;
+}
+
 .exam-item-top div {
   display: grid;
   min-width: 0;
@@ -772,6 +799,14 @@ h1 {
 
 .violet-track span {
   background: #a884ff;
+}
+
+.cyan-track span {
+  background: #5ec8e5;
+}
+
+.pink-track span {
+  background: #f088b6;
 }
 
 .track-labels {
@@ -1174,5 +1209,330 @@ h1 {
 
   .day-row button {
     width: 36px;
+  }
+}
+
+/* additions */
+
+.setup-modal {
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+}
+
+.field-stack {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.field-label {
+  display: block;
+  color: #858b85;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.field-input {
+  width: 100%;
+  margin-top: 8px;
+  border: 1px solid #303530;
+  border-radius: 8px;
+  outline: none;
+  background: #0d0f0e;
+  color: #f2f5ef;
+  padding: 11px;
+  font-size: 13px;
+}
+
+.field-input:focus {
+  border-color: #708c35;
+}
+
+.date-add-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.date-add-row .field-input {
+  margin-top: 0;
+  flex: 1;
+}
+
+.date-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.date-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #2c312c;
+  border-radius: 8px;
+  background: #191c19;
+  color: #c7cbc6;
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.date-chip:hover {
+  border-color: #3a3f3a;
+  color: #f2f5ef;
+}
+
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.page-stack {
+  display: grid;
+  gap: 16px;
+  margin-top: 28px;
+}
+
+.exam-panel-card {
+  padding: 18px;
+}
+
+.exam-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.exam-panel-head .exam-item-top {
+  flex: 1;
+}
+
+.exam-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.danger-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid #6c3532;
+  border-radius: 8px;
+  background: #351b19;
+  color: #ef7e76;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.inline-form {
+  margin-top: 16px;
+  border: 1px solid #262a26;
+  border-radius: 10px;
+  background: #0d0f0e;
+  padding: 14px;
+}
+
+.inline-form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.inline-form-grid.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.inline-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.topic-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  border-top: 1px solid #222622;
+  padding-top: 14px;
+}
+
+.topic-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid #232724;
+  border-radius: 9px;
+  background: #0d0f0e;
+  padding: 10px 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.topic-row:hover {
+  border-color: #3a3f3a;
+}
+
+.topic-row-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.topic-row-main strong {
+  display: block;
+  font-size: 13px;
+  color: #f3f5f0;
+}
+
+.topic-row-main small {
+  display: block;
+  margin-top: 3px;
+  color: #858b86;
+  font-size: 11px;
+}
+
+.topic-row-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.topic-add-wrap {
+  margin-top: 12px;
+}
+
+.plan-day-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.plan-day.is-off .block-card {
+  opacity: 0.55;
+}
+
+.plan-day.is-today .time-column strong {
+  color: #bef448;
+}
+
+.plan-day-items {
+  display: grid;
+  gap: 8px;
+}
+
+.plan-day-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.plan-day-item-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.plan-day-item-left span:last-child {
+  font-size: 13px;
+  color: #e6e9e4;
+}
+
+.subject-dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #bef448;
+}
+
+.subject-dot.violet {
+  background: #a885ff;
+}
+
+.subject-dot.cyan {
+  background: #5ec8e5;
+}
+
+.subject-dot.pink {
+  background: #f088b6;
+}
+
+.plan-day-hours {
+  font-size: 12px;
+  color: #a1a7a1;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.plan-day-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+  border-top: 1px solid #222622;
+  padding-top: 8px;
+  color: #858b86;
+  font-size: 11px;
+}
+
+.plan-off-text {
+  margin: 0;
+  color: #858b86;
+  font-size: 13px;
+}
+
+@media (max-width: 680px) {
+  .empty-actions {
+    flex-direction: column;
+  }
+
+  .empty-actions button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .inline-form-grid,
+  .inline-form-grid.two {
+    grid-template-columns: 1fr;
+  }
+
+  .inline-form-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .inline-form-actions button {
+    width: 100%;
+  }
+
+  .exam-panel-head {
+    flex-direction: column;
+  }
+
+  .topic-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .date-add-row {
+    flex-direction: column;
+  }
+
+  .date-add-row button {
+    width: 100%;
   }
 }
