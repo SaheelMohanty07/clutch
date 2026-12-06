@@ -1,15 +1,21 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo } from "react";
-import { DemoPanel } from "@/components/DemoPanel";
-import { EmptyState } from "@/components/EmptyState";
-import { ExamCard } from "@/components/ExamCard";
+import { ExamOutlook, type ExamOutlookItem } from "@/components/ExamOutlook";
+import { Icon } from "@/components/Icon";
+import { NextExamCard } from "@/components/NextExamCard";
 import { usePlanner } from "@/components/PlannerProvider";
-import { StatusBadge } from "@/components/StatusBadge";
-import { TodayBlockList } from "@/components/TodayBlockList";
+import { ProgressCard } from "@/components/ProgressCard";
+import { StatusCard } from "@/components/StatusCard";
+import { StudyBlock, type SubjectColor } from "@/components/StudyBlock";
+import { TradeOffCheck } from "@/components/TradeOffCheck";
+import { remainingHours } from "@/lib/replan";
+
+const SUBJECT_COLORS: SubjectColor[] = ["lime", "violet", "cyan", "pink"];
 
 export default function HomePage() {
+  const router = useRouter();
   const {
     hydrated,
     state,
@@ -23,7 +29,7 @@ export default function HomePage() {
   } = usePlanner();
 
   const examsById = useMemo(
-    () => new Map(state.exams.map((e) => [e.id, e])),
+    () => new Map(state.exams.map((e, i) => [e.id, { exam: e, index: i }])),
     [state.exams]
   );
   const topicsById = useMemo(
@@ -31,94 +37,169 @@ export default function HomePage() {
     [state.topics]
   );
 
-  if (!hydrated) {
+  if (!hydrated) return null;
+
+  if (!hasData) {
     return (
-      <div className="space-y-4">
-        <header className="flex items-center justify-between">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-zinc-100">
-              Clutch
-            </h1>
-            <p className="text-xs text-zinc-500">Loading your study plan…</p>
-          </div>
-        </header>
-        <div className="h-28 animate-pulse rounded-2xl border border-zinc-800 bg-zinc-900/50" />
-        <div className="h-36 animate-pulse rounded-2xl border border-zinc-800 bg-zinc-900/50" />
-      </div>
+      <section className="panel">
+        <p className="eyebrow">GET STARTED</p>
+        <h1>Nothing planned yet.</h1>
+        <p className="hero-copy">
+          Load a sample subject to see how Clutch works, or add your own exams.
+        </p>
+        <div className="check-actions" style={{ marginTop: 22, gap: 10 }}>
+          <button type="button" className="demo-button" onClick={loadSample}>
+            Load sample subject
+          </button>
+          <button
+            type="button"
+            className="setup-button"
+            onClick={() => router.push("/exams")}
+          >
+            Set up my own
+          </button>
+        </div>
+      </section>
     );
   }
 
+  const todayBlocks = plan.days[0]?.blocks ?? [];
+  const furthestExam = plan.exams[plan.exams.length - 1];
+  const available = furthestExam?.usableHoursBeforeExam ?? 0;
+  const needed = plan.exams.reduce((s, e) => s + e.demandHours, 0);
+  const nearestExamReport = plan.exams[0];
+  const nearestExam = nearestExamReport
+    ? examsById.get(nearestExamReport.examId)?.exam
+    : undefined;
+
+  const examOutlookItems: ExamOutlookItem[] = plan.exams.map((report) => {
+    const entry = examsById.get(report.examId);
+    const examName = entry?.exam.name ?? report.examId;
+    const color = SUBJECT_COLORS[(entry?.index ?? 0) % SUBJECT_COLORS.length];
+    const topicsLeft = state.topics.filter(
+      (t) => t.examId === report.examId && remainingHours(t) > 0
+    ).length;
+    const budget = Math.max(0, report.usableHoursBeforeExam);
+    const barPct =
+      budget > 0 ? Math.min(100, (report.demandHours / budget) * 100) : 100;
+
+    return {
+      id: report.examId,
+      code: examName.slice(0, 2).toUpperCase(),
+      name: examName,
+      subtitle: `${entry?.exam.date ?? ""} · ${topicsLeft} topics left`,
+      status: report.status,
+      color,
+      barPct,
+      neededLabel: `${report.demandHours}h needed`,
+      usableLabel: `${budget}h usable`,
+    };
+  });
+
   return (
-    <div className="space-y-6">
-      <header className="flex items-center justify-between gap-3">
+    <>
+      <section className="hero" id="today">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-zinc-100">
-            Clutch
+          <p className="eyebrow">{today}</p>
+          <h1>
+            {plan.overall === "at-risk" ? "Still recoverable." : "Good day."}
           </h1>
-          <p className="font-mono text-xs text-zinc-400 tabular-nums">
-            {today}
-            {state.dayOffset > 0 ? ` · simulated +${state.dayOffset}d` : ""}
+          <p className="hero-copy">
+            {todayBlocks.length === 0
+              ? "Nothing planned today."
+              : `${todayBlocks.length} focused blocks today.`}
           </p>
         </div>
-        {hasData && <StatusBadge status={plan.overall} size="md" />}
-      </header>
+        <button
+          type="button"
+          className="demo-button"
+          onClick={
+            state.dayOffset > 0 ? resetDemo : () => simulateMissingDays(3)
+          }
+        >
+          <Icon name="spark" size={18} />
+          {state.dayOffset > 0 ? "Reset demo" : "Miss 3 days — demo"}
+        </button>
+      </section>
 
-      {!hasData ? (
-        <EmptyState onLoadSample={loadSample} />
-      ) : (
-        <>
-          {plan.exams.length === 0 ? (
-            <section className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5">
-              <p className="text-sm font-medium text-zinc-200">
-                No upcoming exams after {today}.
-              </p>
-              <p className="mt-1 text-xs text-zinc-400">
-                Add a future exam in{" "}
-                <Link href="/setup" className="text-indigo-400 underline">
-                  Setup
-                </Link>{" "}
-                or reset the demo date below.
-              </p>
-            </section>
-          ) : (
-            <>
-              <section className="space-y-3">
-                <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-400">
-                  Exams
-                </h2>
-                <div className="space-y-3">
-                  {plan.exams.map((report) => {
-                    const exam = examsById.get(report.examId);
-                    if (!exam) return null;
-                    return (
-                      <ExamCard
-                        key={report.examId}
-                        exam={exam}
-                        report={report}
-                        topicsById={topicsById}
-                      />
-                    );
-                  })}
-                </div>
-              </section>
-
-              <TodayBlockList
-                day={plan.days[0]}
-                topicsById={topicsById}
-                examsById={examsById}
-                onCheckIn={checkInBlock}
-              />
-            </>
-          )}
-
-          <DemoPanel
-            today={today}
-            dayOffset={state.dayOffset}
-            onSimulateMissing3Days={() => simulateMissingDays(3)}
-            onResetDemo={resetDemo}
+      <section className="overview-grid" aria-label="Plan overview">
+        <StatusCard
+          status={plan.overall}
+          availableLabel={`${available}h`}
+          neededLabel={`${needed}h`}
+          slackLeftLabel="15% slack protected"
+          slackRightLabel={
+            available >= needed
+              ? `+${Math.round((available - needed) * 10) / 10}h clear`
+              : `−${Math.round((needed - available) * 10) / 10}h short`
+          }
+        />
+        <ProgressCard percent={0} checkedOffLabel="0 of 0 hours checked off" />
+        {nearestExam && nearestExamReport && (
+          <NextExamCard
+            name={nearestExam.name}
+            dateLabel={nearestExam.date}
+            daysLeftLabel={`${nearestExamReport.daysLeft} days left`}
+            status={nearestExamReport.status}
           />
-        </>
-      )}
-    </div>
+        )}
+      </section>
+
+      <div className="dashboard-grid">
+        <section className="schedule-section">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">YOUR DAY</p>
+              <h2>Study blocks</h2>
+            </div>
+            <span className="total-time">
+              {plan.days[0]?.plannedHours ?? 0}h total
+            </span>
+          </div>
+
+          <div className="blocks">
+            {todayBlocks.map((block, index) => {
+              const entry = examsById.get(block.examId);
+              const topic = topicsById.get(block.topicId);
+              const color =
+                SUBJECT_COLORS[(entry?.index ?? 0) % SUBJECT_COLORS.length];
+
+              return (
+                <StudyBlock
+                  key={`${block.examId}-${block.topicId}`}
+                  time="09:00"
+                  duration={`${block.hours}h`}
+                  subject={entry?.exam.name ?? block.examId}
+                  topic={topic?.name ?? block.topicId}
+                  color={color}
+                  weight={`Priority · ${(topic?.priority ?? 0).toFixed(2)}`}
+                  isQuickRevision={block.kind === "quick-revision"}
+                  status={null}
+                  showConnector={index < todayBlocks.length - 1}
+                  onCheckIn={(action) =>
+                    checkInBlock(block.topicId, block.hours, action)
+                  }
+                />
+              );
+            })}
+          </div>
+        </section>
+
+        <aside className="right-rail" id="exams">
+          <ExamOutlook
+            items={examOutlookItems}
+            onAddExam={() => router.push("/exams")}
+          />
+          <TradeOffCheck
+            hasCuts={false}
+            title="Nothing sacrificed"
+            emptyMessage="Everything still fits, including your 15% safety buffer. Keep this pace."
+            rows={[]}
+            moreCount={0}
+            marksRiskRows={[]}
+          />
+        </aside>
+      </div>
+    </>
   );
 }
