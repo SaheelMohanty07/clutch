@@ -4,18 +4,21 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
 import {
-  replan,
-  type Exam,
-  type ISODate,
-  type Plan,
-  type Settings,
-  type Topic,
-} from "@/lib/replan";
+  foldAndRebuild,
+  rolloverIfNeeded,
+  type AppSettings,
+  type CheckInStatus,
+  type DaySnapshot,
+  type Profile,
+} from "@/lib/dayState";
+import type { Exam, ISODate, Plan, Topic } from "@/lib/replan";
 import {
   EMPTY_STATE,
   getClientSnapshot,
@@ -27,30 +30,35 @@ import {
   type PlannerState,
 } from "@/lib/storage";
 
-export type CheckInOutcome = "done" | "partial" | "missed";
-
 interface PlannerContextValue {
   hydrated: boolean;
   state: PlannerState;
   today: ISODate;
   plan: Plan;
+  snapshot: DaySnapshot | null;
   hasData: boolean;
+  openAddExam: boolean;
+  setOpenAddExam: (open: boolean) => void;
   loadSample: () => void;
   resetAll: () => void;
-  checkInBlock: (topicId: string, hours: number, outcome: CheckInOutcome) => void;
+  toggleCheckIn: (
+    topicId: string,
+    blockHours: number,
+    status: CheckInStatus
+  ) => void;
   simulateMissingDays: (days?: number) => void;
   resetDemo: () => void;
+  dismissBanner: () => void;
+  saveSetup: (profile: Profile, settings: AppSettings) => void;
   addExam: (name: string, date: ISODate) => void;
+  updateExam: (id: string, patch: { name: string; date: ISODate }) => void;
   deleteExam: (examId: string) => void;
-  updateSettings: (patch: Partial<Settings>) => void;
   addTopic: (input: Omit<Topic, "id" | "doneHours">) => void;
   updateTopic: (id: string, patch: Partial<Omit<Topic, "id">>) => void;
   deleteTopic: (id: string) => void;
 }
 
 const PlannerContext = createContext<PlannerContextValue | null>(null);
-
-const round2 = (x: number) => Math.round(x * 100) / 100;
 
 function makeId(prefix: string): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -60,6 +68,7 @@ function makeId(prefix: string): string {
 }
 
 const subscribeNoop = () => () => {};
+const EMPTY_PLAN: Plan = { today: "", days: [], exams: [], overall: "on-track" };
 
 export function PlannerProvider({ children }: { children: ReactNode }) {
   const hydrated = useSyncExternalStore(
@@ -72,13 +81,24 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
     getClientSnapshot,
     getServerSnapshot
   );
+  const [openAddExam, setOpenAddExam] = useState(false);
 
   const today = getTodayISO(hydrated ? state.dayOffset : 0);
+  const hasData = state.exams.length > 0 || state.topics.length > 0;
 
-  const plan = useMemo(
-    () => replan(state.topics, state.exams, state.settings, today),
-    [state.topics, state.exams, state.settings, today]
-  );
+  useEffect(() => {
+    if (!hydrated || !hasData) return;
+    const result = rolloverIfNeeded(state, today, Date.now());
+    if (result.changed) {
+      localPlannerStorage.save({
+        ...state,
+        topics: result.topics,
+        checkInLog: result.checkInLog,
+        snapshot: result.snapshot,
+        replanBanner: result.replanBanner,
+      });
+    }
+  }, [hydrated, hasData, state, today]);
 
   const update = useCallback(
     (updater: (prev: PlannerState) => PlannerState) => {
@@ -96,65 +116,206 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
     localPlannerStorage.save(EMPTY_STATE);
   }, []);
 
-  const checkInBlock = useCallback(
-    (topicId: string, hours: number, outcome: CheckInOutcome) => {
-      if (outcome === "missed") return;
-      const delta = outcome === "done" ? hours : hours / 2;
-      update((prev) => ({
-        ...prev,
-        topics: prev.topics.map((t) =>
-          t.id === topicId ? { ...t, doneHours: round2(t.doneHours + delta) } : t
-        ),
-      }));
+  const toggleCheckIn = useCallback(
+    (topicId: string, blockHours: number, status: CheckInStatus) => {
+      update((prev) => {
+        const currentToday = getTodayISO(prev.dayOffset);
+        const existingIndex = prev.checkInLog.findIndex(
+          (e) => e.date === currentToday && e.topicId === topicId
+        );
+        let nextLog = [...prev.checkInLog];
+        if (existingIndex >= 0) {
+          if (prev.checkInLog[existingIndex].status === status) {
+            nextLog.splice(existingIndex, 1);
+          } else {
+            nextLog[existingIndex] = {
+              date: currentToday,
+              topicId,
+              blockHours,
+              status,
+            };
+          }
+        } else {
+          nextLog = [
+            ...nextLog,
+            { date: currentToday, topicId, blockHours, status },
+          ];
+        }
+        return { ...prev, checkInLog: nextLog };
+      });
     },
     [update]
   );
 
   const simulateMissingDays = useCallback(
     (days = 3) => {
-      update((prev) => ({
-        ...prev,
-        dayOffset: prev.dayOffset + days,
-      }));
+      update((prev) => {
+        const backup =
+          prev.demoBackup ?? {
+            topics: prev.topics.map((t) => ({ ...t })),
+            exams: prev.exams.map((e) => ({ ...e })),
+            settings: {
+              ...prev.settings,
+              offWeekdays: [...prev.settings.offWeekdays],
+              offDates: [...prev.settings.offDates],
+            },
+            snapshot: prev.snapshot,
+            checkInLog: prev.checkInLog.map((c) => ({ ...c })),
+          };
+        const nextOffset = prev.dayOffset + days;
+        const nextToday = getTodayISO(nextOffset);
+        const rolled = rolloverIfNeeded(prev, nextToday, Date.now());
+        return {
+          ...prev,
+          topics: rolled.topics,
+          checkInLog: rolled.checkInLog,
+          snapshot: rolled.snapshot,
+          replanBanner: rolled.replanBanner,
+          dayOffset: nextOffset,
+          demoBackup: backup,
+        };
+      });
     },
     [update]
   );
 
   const resetDemo = useCallback(() => {
-    localPlannerStorage.clear();
-    localPlannerStorage.save(getSampleState());
-  }, []);
+    update((prev) => {
+      const realToday = getTodayISO(0);
+      if (prev.demoBackup) {
+        const restoredBase: PlannerState = {
+          ...prev,
+          topics: prev.demoBackup.topics.map((t) => ({ ...t })),
+          exams: prev.demoBackup.exams.map((e) => ({ ...e })),
+          settings: {
+            ...prev.demoBackup.settings,
+            offWeekdays: [...prev.demoBackup.settings.offWeekdays],
+            offDates: [...prev.demoBackup.settings.offDates],
+          },
+          checkInLog: prev.demoBackup.checkInLog.map((c) => ({ ...c })),
+          snapshot: prev.demoBackup.snapshot,
+          replanBanner: null,
+          dayOffset: 0,
+          demoBackup: null,
+        };
+        const rolled = rolloverIfNeeded(restoredBase, realToday, Date.now());
+        return {
+          ...restoredBase,
+          topics: rolled.topics,
+          checkInLog: rolled.checkInLog,
+          snapshot: rolled.snapshot,
+          replanBanner: null,
+        };
+      }
+      const rebuilt = foldAndRebuild(prev, realToday, Date.now());
+      return {
+        ...prev,
+        topics: rebuilt.topics,
+        checkInLog: rebuilt.checkInLog,
+        snapshot: rebuilt.snapshot,
+        replanBanner: null,
+        dayOffset: 0,
+        demoBackup: null,
+      };
+    });
+  }, [update]);
+
+  const dismissBanner = useCallback(() => {
+    update((prev) => ({ ...prev, replanBanner: null }));
+  }, [update]);
+
+  const saveSetup = useCallback(
+    (profile: Profile, settings: AppSettings) => {
+      update((prev) => {
+        const currentToday = getTodayISO(prev.dayOffset);
+        const rebuilt = foldAndRebuild(
+          { ...prev, settings },
+          currentToday,
+          Date.now()
+        );
+        return {
+          ...prev,
+          profile: { name: profile.name?.trim() || undefined },
+          settings,
+          topics: rebuilt.topics,
+          checkInLog: rebuilt.checkInLog,
+          snapshot: rebuilt.snapshot,
+        };
+      });
+    },
+    [update]
+  );
 
   const addExam = useCallback(
     (name: string, date: ISODate) => {
       const trimmed = name.trim();
       if (!trimmed || !date) return;
       const exam: Exam = { id: makeId("exam"), name: trimmed, date };
-      update((prev) => ({
-        ...prev,
-        exams: [...prev.exams, exam],
-      }));
+      update((prev) => {
+        const currentToday = getTodayISO(prev.dayOffset);
+        const exams = [...prev.exams, exam];
+        const rebuilt = foldAndRebuild(
+          { ...prev, exams },
+          currentToday,
+          Date.now()
+        );
+        return {
+          ...prev,
+          exams,
+          topics: rebuilt.topics,
+          checkInLog: rebuilt.checkInLog,
+          snapshot: rebuilt.snapshot,
+        };
+      });
+    },
+    [update]
+  );
+
+  const updateExam = useCallback(
+    (id: string, patch: { name: string; date: ISODate }) => {
+      const trimmed = patch.name.trim();
+      if (!trimmed || !patch.date) return;
+      update((prev) => {
+        const currentToday = getTodayISO(prev.dayOffset);
+        const exams = prev.exams.map((e) =>
+          e.id === id ? { ...e, name: trimmed, date: patch.date } : e
+        );
+        const rebuilt = foldAndRebuild(
+          { ...prev, exams },
+          currentToday,
+          Date.now()
+        );
+        return {
+          ...prev,
+          exams,
+          topics: rebuilt.topics,
+          checkInLog: rebuilt.checkInLog,
+          snapshot: rebuilt.snapshot,
+        };
+      });
     },
     [update]
   );
 
   const deleteExam = useCallback(
     (examId: string) => {
-      update((prev) => ({
-        ...prev,
-        exams: prev.exams.filter((e) => e.id !== examId),
-        topics: prev.topics.filter((t) => t.examId !== examId),
-      }));
-    },
-    [update]
-  );
-
-  const updateSettings = useCallback(
-    (patch: Partial<Settings>) => {
-      update((prev) => ({
-        ...prev,
-        settings: { ...prev.settings, ...patch },
-      }));
+      update((prev) => {
+        const currentToday = getTodayISO(prev.dayOffset);
+        const exams = prev.exams.filter((e) => e.id !== examId);
+        const topics = prev.topics.filter((t) => t.examId !== examId);
+        const rebuilt = foldAndRebuild(
+          { ...prev, exams, topics },
+          currentToday,
+          Date.now()
+        );
+        return {
+          ...prev,
+          exams,
+          topics: rebuilt.topics,
+          checkInLog: rebuilt.checkInLog,
+          snapshot: rebuilt.snapshot,
+        };
+      });
     },
     [update]
   );
@@ -169,33 +330,70 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
         name: trimmed,
         doneHours: 0,
       };
-      update((prev) => ({
-        ...prev,
-        topics: [...prev.topics, topic],
-      }));
+      update((prev) => {
+        const currentToday = getTodayISO(prev.dayOffset);
+        const topics = [...prev.topics, topic];
+        const rebuilt = foldAndRebuild(
+          { ...prev, topics },
+          currentToday,
+          Date.now()
+        );
+        return {
+          ...prev,
+          topics: rebuilt.topics,
+          checkInLog: rebuilt.checkInLog,
+          snapshot: rebuilt.snapshot,
+        };
+      });
     },
     [update]
   );
 
   const updateTopic = useCallback(
     (id: string, patch: Partial<Omit<Topic, "id">>) => {
-      update((prev) => ({
-        ...prev,
-        topics: prev.topics.map((t) => (t.id === id ? { ...t, ...patch } : t)),
-      }));
+      update((prev) => {
+        const currentToday = getTodayISO(prev.dayOffset);
+        const topics = prev.topics.map((t) =>
+          t.id === id ? { ...t, ...patch } : t
+        );
+        const rebuilt = foldAndRebuild(
+          { ...prev, topics },
+          currentToday,
+          Date.now()
+        );
+        return {
+          ...prev,
+          topics: rebuilt.topics,
+          checkInLog: rebuilt.checkInLog,
+          snapshot: rebuilt.snapshot,
+        };
+      });
     },
     [update]
   );
 
   const deleteTopic = useCallback(
     (id: string) => {
-      update((prev) => ({
-        ...prev,
-        topics: prev.topics.filter((t) => t.id !== id),
-      }));
+      update((prev) => {
+        const currentToday = getTodayISO(prev.dayOffset);
+        const topics = prev.topics.filter((t) => t.id !== id);
+        const rebuilt = foldAndRebuild(
+          { ...prev, topics },
+          currentToday,
+          Date.now()
+        );
+        return {
+          ...prev,
+          topics: rebuilt.topics,
+          checkInLog: rebuilt.checkInLog,
+          snapshot: rebuilt.snapshot,
+        };
+      });
     },
     [update]
   );
+
+  const plan = state.snapshot?.plan ?? EMPTY_PLAN;
 
   const value = useMemo<PlannerContextValue>(
     () => ({
@@ -203,15 +401,20 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
       state,
       today,
       plan,
-      hasData: state.exams.length > 0 || state.topics.length > 0,
+      snapshot: state.snapshot,
+      hasData,
+      openAddExam,
+      setOpenAddExam,
       loadSample,
       resetAll,
-      checkInBlock,
+      toggleCheckIn,
       simulateMissingDays,
       resetDemo,
+      dismissBanner,
+      saveSetup,
       addExam,
+      updateExam,
       deleteExam,
-      updateSettings,
       addTopic,
       updateTopic,
       deleteTopic,
@@ -221,14 +424,18 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
       state,
       today,
       plan,
+      hasData,
+      openAddExam,
       loadSample,
       resetAll,
-      checkInBlock,
+      toggleCheckIn,
       simulateMissingDays,
       resetDemo,
+      dismissBanner,
+      saveSetup,
       addExam,
+      updateExam,
       deleteExam,
-      updateSettings,
       addTopic,
       updateTopic,
       deleteTopic,

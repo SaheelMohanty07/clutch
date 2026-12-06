@@ -1,48 +1,62 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { BottomNav } from "@/components/BottomNav";
 import { usePlanner } from "@/components/PlannerProvider";
 import { SetupModal } from "@/components/SetupModal";
 import { Sidebar } from "@/components/Sidebar";
 import { Topbar } from "@/components/Topbar";
+import { formatHours, formatSnapshotUpdated } from "@/lib/dayState";
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { hydrated, state, updateSettings } = usePlanner();
+  const { hydrated, state, snapshot, saveSetup } = usePlanner();
   const [showSetup, setShowSetup] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const capacityLabel = hydrated
-    ? `${state.settings.hoursPerDay}h daily capacity`
-    : "4h daily capacity";
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  if (!hydrated) return null;
+
+  const updatedLabel = snapshot
+    ? formatSnapshotUpdated(snapshot.loggedAt, snapshot.date, nowMs)
+    : "PLAN UPDATED JUST NOW";
 
   return (
     <div className="app-shell">
       <Sidebar
-        capacityLabel={capacityLabel}
+        name={state.profile.name}
+        capacityLabel={`${formatHours(state.settings.hoursPerDay)} daily capacity`}
         onOpenSetup={() => setShowSetup(true)}
       />
 
       <main>
         <Topbar
-          updatedLabel="PLAN UPDATED JUST NOW"
+          updatedLabel={updatedLabel}
           onOpenSetup={() => setShowSetup(true)}
         />
-        <div className="content">{hydrated ? children : null}</div>
+        <div className="content">{children}</div>
       </main>
 
       <BottomNav />
 
-      {showSetup && hydrated && (
+      {showSetup && (
         <SetupModal
           initial={{
             hoursPerDay: state.settings.hoursPerDay,
-            bufferPct: state.settings.bufferPct ?? 0.15,
-            offWeekdays: [],
+            bufferPct: state.settings.bufferPct,
+            offWeekdays: state.settings.offWeekdays,
           }}
           onSave={(vals) => {
-            updateSettings({
+            saveSetup(state.profile, {
+              ...state.settings,
               hoursPerDay: vals.hoursPerDay,
               bufferPct: vals.bufferPct,
+              offWeekdays: vals.offWeekdays,
             });
           }}
           onClose={() => setShowSetup(false)}

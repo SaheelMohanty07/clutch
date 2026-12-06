@@ -1,38 +1,55 @@
-import type { Exam, ISODate, Settings, Topic } from "@/lib/replan";
+import type { Exam, ISODate, Topic } from "@/lib/replan";
 import { sampleExams, sampleSettings, sampleTopics } from "@/lib/sampleData";
+import {
+  DEFAULT_APP_SETTINGS,
+  buildSnapshot,
+  type AppSettings,
+  type CheckInEntry,
+  type DaySnapshot,
+  type Profile,
+  type ReplanBannerInfo,
+} from "@/lib/dayState";
 
-export interface PlannerState {
+export interface DemoBackup {
   topics: Topic[];
   exams: Exam[];
-  settings: Settings;
-  dayOffset: number;
+  settings: AppSettings;
+  snapshot: DaySnapshot | null;
+  checkInLog: CheckInEntry[];
 }
 
-/**
- * Minimal persistence boundary so localStorage can be swapped for Supabase later
- * without changing UI components or the replanning engine.
- */
+export interface PlannerState {
+  profile: Profile;
+  topics: Topic[];
+  exams: Exam[];
+  settings: AppSettings;
+  checkInLog: CheckInEntry[];
+  snapshot: DaySnapshot | null;
+  replanBanner: ReplanBannerInfo | null;
+  dayOffset: number;
+  demoBackup: DemoBackup | null;
+}
+
 export interface PlannerStorage {
   load(): PlannerState;
   save(state: PlannerState): void;
   clear(): void;
 }
 
-const STORAGE_KEY = "clutch.planner.v1";
-
-export const DEFAULT_SETTINGS: Settings = {
-  hoursPerDay: 4,
-  offDays: [],
-};
+const STORAGE_KEY = "clutch.planner.v2";
 
 export const EMPTY_STATE: PlannerState = {
+  profile: {},
   topics: [],
   exams: [],
-  settings: DEFAULT_SETTINGS,
+  settings: DEFAULT_APP_SETTINGS,
+  checkInLog: [],
+  snapshot: null,
+  replanBanner: null,
   dayOffset: 0,
+  demoBackup: null,
 };
 
-/** Local calendar date as YYYY-MM-DD, shifted by dayOffset days. */
 export function getTodayISO(dayOffset = 0, now = new Date()): ISODate {
   const shifted = new Date(
     Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset)
@@ -62,15 +79,56 @@ export function getSampleState(now = new Date()): PlannerState {
         ...e,
         date: addDaysISO(realToday, diffDaysISO("2026-11-30", e.date)),
       }));
+  const topics = sampleTopics.map((t) => ({ ...t }));
+  const settings: AppSettings = {
+    hoursPerDay: sampleSettings.hoursPerDay,
+    bufferPct: sampleSettings.bufferPct ?? 0.15,
+    offWeekdays: [],
+    offDates: [...(sampleSettings.offDays ?? [])],
+    startTime: DEFAULT_APP_SETTINGS.startTime,
+    breakMinutes: DEFAULT_APP_SETTINGS.breakMinutes,
+  };
+  const snapshot = buildSnapshot(topics, exams, settings, realToday, now.getTime());
 
   return {
+    profile: {},
     exams,
-    topics: sampleTopics.map((t) => ({ ...t })),
-    settings: {
-      ...sampleSettings,
-      offDays: [...(sampleSettings.offDays ?? [])],
-    },
+    topics,
+    settings,
+    checkInLog: [],
+    snapshot,
+    replanBanner: null,
     dayOffset: 0,
+    demoBackup: null,
+  };
+}
+
+function normalizeSettings(raw: unknown): AppSettings {
+  if (!raw || typeof raw !== "object") return DEFAULT_APP_SETTINGS;
+  const s = raw as Partial<AppSettings> & { offDays?: ISODate[] };
+  return {
+    hoursPerDay:
+      typeof s.hoursPerDay === "number" && Number.isFinite(s.hoursPerDay)
+        ? s.hoursPerDay
+        : DEFAULT_APP_SETTINGS.hoursPerDay,
+    bufferPct:
+      typeof s.bufferPct === "number" && Number.isFinite(s.bufferPct)
+        ? s.bufferPct
+        : DEFAULT_APP_SETTINGS.bufferPct,
+    offWeekdays: Array.isArray(s.offWeekdays) ? s.offWeekdays : [],
+    offDates: Array.isArray(s.offDates)
+      ? s.offDates
+      : Array.isArray(s.offDays)
+        ? s.offDays
+        : [],
+    startTime:
+      typeof s.startTime === "string" && s.startTime
+        ? s.startTime
+        : DEFAULT_APP_SETTINGS.startTime,
+    breakMinutes:
+      typeof s.breakMinutes === "number" && Number.isFinite(s.breakMinutes)
+        ? s.breakMinutes
+        : DEFAULT_APP_SETTINGS.breakMinutes,
   };
 }
 
@@ -81,9 +139,7 @@ function isValidState(raw: unknown): raw is PlannerState {
     Array.isArray(obj.topics) &&
     Array.isArray(obj.exams) &&
     typeof obj.settings === "object" &&
-    obj.settings !== null &&
-    typeof (obj.settings as Settings).hoursPerDay === "number" &&
-    typeof obj.dayOffset === "number"
+    obj.settings !== null
   );
 }
 
@@ -111,20 +167,30 @@ export const localPlannerStorage: PlannerStorage = {
         cachedState = EMPTY_STATE;
         return cachedState;
       }
+      const obj = parsed as Partial<PlannerState>;
       cachedState = {
-        topics: parsed.topics,
-        exams: parsed.exams,
-        settings: {
-          hoursPerDay: parsed.settings.hoursPerDay,
-          offDays: Array.isArray(parsed.settings.offDays)
-            ? parsed.settings.offDays
-            : [],
-          hoursByDate: parsed.settings.hoursByDate,
-          bufferPct: parsed.settings.bufferPct,
-          maxBlockHours: parsed.settings.maxBlockHours,
-          quickRevisionFactor: parsed.settings.quickRevisionFactor,
-        },
-        dayOffset: Number.isFinite(parsed.dayOffset) ? parsed.dayOffset : 0,
+        profile:
+          obj.profile && typeof obj.profile === "object" ? obj.profile : {},
+        topics: obj.topics ?? [],
+        exams: obj.exams ?? [],
+        settings: normalizeSettings(obj.settings),
+        checkInLog: Array.isArray(obj.checkInLog) ? obj.checkInLog : [],
+        snapshot:
+          obj.snapshot && typeof obj.snapshot === "object"
+            ? obj.snapshot
+            : null,
+        replanBanner:
+          obj.replanBanner && typeof obj.replanBanner === "object"
+            ? obj.replanBanner
+            : null,
+        dayOffset:
+          typeof obj.dayOffset === "number" && Number.isFinite(obj.dayOffset)
+            ? obj.dayOffset
+            : 0,
+        demoBackup:
+          obj.demoBackup && typeof obj.demoBackup === "object"
+            ? obj.demoBackup
+            : null,
       };
       return cachedState;
     } catch {
@@ -141,7 +207,7 @@ export const localPlannerStorage: PlannerStorage = {
     try {
       window.localStorage.setItem(STORAGE_KEY, serialized);
     } catch {
-      // Ignore storage quota errors in restricted environments.
+      // Ignore quota errors in restricted environments.
     }
     notifyListeners();
   },
