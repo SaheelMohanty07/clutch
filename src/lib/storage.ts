@@ -28,6 +28,8 @@ export interface PlannerState {
   replanBanner: ReplanBannerInfo | null;
   dayOffset: number;
   demoBackup: DemoBackup | null;
+  syncedAt: string | null;
+  dirty: boolean;
 }
 
 export interface PlannerStorage {
@@ -48,6 +50,8 @@ export const EMPTY_STATE: PlannerState = {
   replanBanner: null,
   dayOffset: 0,
   demoBackup: null,
+  syncedAt: null,
+  dirty: false,
 };
 
 export function getTodayISO(dayOffset = 0, now = new Date()): ISODate {
@@ -100,6 +104,8 @@ export function getSampleState(now = new Date()): PlannerState {
     replanBanner: null,
     dayOffset: 0,
     demoBackup: null,
+    syncedAt: null,
+    dirty: false,
   };
 }
 
@@ -191,6 +197,8 @@ export const localPlannerStorage: PlannerStorage = {
           obj.demoBackup && typeof obj.demoBackup === "object"
             ? obj.demoBackup
             : null,
+        syncedAt: typeof obj.syncedAt === "string" ? obj.syncedAt : null,
+        dirty: Boolean(obj.dirty),
       };
       return cachedState;
     } catch {
@@ -249,4 +257,22 @@ export function getServerSnapshot(): PlannerState {
 
 export function getClientSnapshot(): PlannerState {
   return localPlannerStorage.load();
+}
+
+export function normalizeCloudState(
+  raw: unknown
+): Pick<
+  PlannerState,
+  "profile" | "topics" | "exams" | "settings" | "checkInLog" | "snapshot"
+> {
+  const obj = raw && typeof raw === "object" ? (raw as Partial<PlannerState>) : {};
+  return {
+    profile: obj.profile && typeof obj.profile === "object" ? obj.profile : {},
+    topics: Array.isArray(obj.topics) ? obj.topics : [],
+    exams: Array.isArray(obj.exams) ? obj.exams : [],
+    settings: normalizeSettings(obj.settings),
+    checkInLog: Array.isArray(obj.checkInLog) ? obj.checkInLog : [],
+    snapshot:
+      obj.snapshot && typeof obj.snapshot === "object" ? obj.snapshot : null,
+  };
 }

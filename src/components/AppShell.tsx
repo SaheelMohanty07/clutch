@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { BottomNav } from "@/components/BottomNav";
+import { ConflictModal } from "@/components/ConflictModal";
 import { usePlanner } from "@/components/PlannerProvider";
 import { SetupModal } from "@/components/SetupModal";
 import { Sidebar } from "@/components/Sidebar";
@@ -17,6 +18,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     user,
     dirty,
     signingOut,
+    hasConflict,
+    conflictBusy,
+    resolveConflict,
     signOut,
     forceSignOut,
     saveSetup,
@@ -119,6 +123,18 @@ export function AppShell({ children }: { children: ReactNode }) {
           onClose={() => {
             setConfirmSignOut(false);
             setShowSetup(false);
+          }}
+        />
+      )}
+
+      {hasConflict && (
+        <ConflictModal
+          busy={conflictBusy}
+          onUseCloud={() => {
+            void resolveConflict("cloud");
+          }}
+          onUseLocal={() => {
+            void resolveConflict("local");
           }}
         />
       )}

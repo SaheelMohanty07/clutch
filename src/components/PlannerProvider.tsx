@@ -1,4 +1,3 @@
-
 "use client";
 
 import {
@@ -7,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -27,6 +27,7 @@ import {
   getServerSnapshot,
   getTodayISO,
   localPlannerStorage,
+  normalizeCloudState,
   subscribeStorage,
   type PlannerState,
 } from "@/lib/storage";
@@ -34,6 +35,7 @@ import {
   getSupabaseBrowserClient,
   isSupabaseConfigured,
 } from "@/lib/supabase";
+import { decideSync, toSyncedState, type CloudRow } from "@/lib/sync";
 
 export interface AuthUser {
   id: string;
@@ -53,6 +55,9 @@ interface PlannerContextValue {
   user: AuthUser | null;
   dirty: boolean;
   signingOut: boolean;
+  hasConflict: boolean;
+  conflictBusy: boolean;
+  resolveConflict: (choice: "cloud" | "local") => Promise<void>;
   signOut: () => Promise<boolean>;
   forceSignOut: () => Promise<void>;
   loadSample: () => void;
@@ -83,7 +88,7 @@ function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
-const subscribeNoop = () => () => { };
+const subscribeNoop = () => () => {};
 const EMPTY_PLAN: Plan = { today: "", days: [], exams: [], overall: "on-track" };
 
 export function PlannerProvider({ children }: { children: ReactNode }) {
@@ -100,6 +105,85 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
   const [openAddExam, setOpenAddExam] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const [conflictCloud, setConflictCloud] = useState<CloudRow | null>(null);
+  const [conflictBusy, setConflictBusy] = useState(false);
+  const syncedSessionUserRef = useRef<string | null>(null);
+  const pushingRef = useRef(false);
+
+  const today = getTodayISO(hydrated ? state.dayOffset : 0);
+  const hasData = state.exams.length > 0 || state.topics.length > 0;
+
+  const pushToCloud = useCallback(async (userId: string): Promise<boolean> => {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || pushingRef.current) return false;
+    pushingRef.current = true;
+    try {
+      const current = localPlannerStorage.load();
+      const syncedPayload = toSyncedState(current);
+      const pushedJson = JSON.stringify(syncedPayload);
+
+      const { data, error } = await supabase
+        .from("planner_state")
+        .upsert(
+          {
+            user_id: userId,
+            state: syncedPayload,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "user_id" }
+        )
+        .select("updated_at")
+        .single();
+
+      if (error || !data?.updated_at) {
+        return false;
+      }
+
+      const latest = localPlannerStorage.load();
+      const stillSame =
+        JSON.stringify(toSyncedState(latest)) === pushedJson;
+      localPlannerStorage.save({
+        ...latest,
+        syncedAt: data.updated_at,
+        dirty: stillSame ? false : true,
+      });
+      return stillSame;
+    } catch {
+      return false;
+    } finally {
+      pushingRef.current = false;
+    }
+  }, []);
+
+  const applyPulledState = useCallback(
+    (cloud: CloudRow) => {
+      const current = localPlannerStorage.load();
+      const currentToday = getTodayISO(current.dayOffset);
+      const base: PlannerState = {
+        ...current,
+        ...cloud.state,
+        replanBanner: null,
+        syncedAt: cloud.updatedAt,
+        dirty: false,
+      };
+      const hasAnyData =
+        base.exams.length > 0 || base.topics.length > 0;
+      if (!hasAnyData) {
+        localPlannerStorage.save(base);
+        return;
+      }
+      const rolled = rolloverIfNeeded(base, currentToday, Date.now());
+      localPlannerStorage.save({
+        ...base,
+        topics: rolled.topics,
+        checkInLog: rolled.checkInLog,
+        snapshot: rolled.snapshot,
+        replanBanner: rolled.replanBanner,
+        dirty: rolled.changed,
+      });
+    },
+    []
+  );
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
@@ -115,6 +199,10 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
       const u = session?.user;
+      if (!u) {
+        syncedSessionUserRef.current = null;
+        setConflictCloud(null);
+      }
       setUser(u ? { id: u.id, email: u.email ?? "" } : null);
     });
 
@@ -124,11 +212,64 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const today = getTodayISO(hydrated ? state.dayOffset : 0);
-  const hasData = state.exams.length > 0 || state.topics.length > 0;
+  useEffect(() => {
+    if (!hydrated || !user) return;
+    if (syncedSessionUserRef.current === user.id) return;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+
+    let active = true;
+    syncedSessionUserRef.current = user.id;
+
+    (async () => {
+      const { data, error } = await supabase
+        .from("planner_state")
+        .select("state, updated_at")
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+      if (!active) return;
+      if (error) {
+        syncedSessionUserRef.current = null;
+        return;
+      }
+
+      const local = localPlannerStorage.load();
+      const localHasData = local.exams.length > 0 || local.topics.length > 0;
+      const cloud: CloudRow | null =
+        data && data.state && data.updated_at
+          ? {
+              state: normalizeCloudState(data.state),
+              updatedAt: data.updated_at,
+            }
+          : null;
+
+      const decision = decideSync({
+        cloud,
+        local: {
+          state: toSyncedState(local),
+          syncedAt: local.syncedAt,
+          dirty: local.dirty,
+        },
+        localHasData,
+      });
+
+      if (decision === "push") {
+        await pushToCloud(user.id);
+      } else if (decision === "pull" && cloud) {
+        applyPulledState(cloud);
+      } else if (decision === "conflict" && cloud) {
+        setConflictCloud(cloud);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [hydrated, user, pushToCloud, applyPulledState]);
 
   useEffect(() => {
-    if (!hydrated || !hasData) return;
+    if (!hydrated || !hasData || conflictCloud) return;
     const result = rolloverIfNeeded(state, today, Date.now());
     if (result.changed) {
       localPlannerStorage.save({
@@ -137,9 +278,33 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
         checkInLog: result.checkInLog,
         snapshot: result.snapshot,
         replanBanner: result.replanBanner,
+        dirty: true,
       });
     }
-  }, [hydrated, hasData, state, today]);
+  }, [hydrated, hasData, state, today, conflictCloud]);
+
+  useEffect(() => {
+    if (!hydrated || !user || !state.dirty || conflictCloud) return;
+    const timer = window.setTimeout(() => {
+      void pushToCloud(user.id);
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [hydrated, user, state.dirty, state, conflictCloud, pushToCloud]);
+
+  useEffect(() => {
+    if (!hydrated || !user) return;
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "visible") return;
+      const current = localPlannerStorage.load();
+      if (current.dirty && !conflictCloud) {
+        void pushToCloud(user.id);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [hydrated, user, conflictCloud, pushToCloud]);
 
   const update = useCallback(
     (updater: (prev: PlannerState) => PlannerState) => {
@@ -149,6 +314,27 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
     []
   );
 
+  const resolveConflict = useCallback(
+    async (choice: "cloud" | "local") => {
+      if (!conflictCloud || !user) return;
+      setConflictBusy(true);
+      try {
+        if (choice === "cloud") {
+          applyPulledState(conflictCloud);
+          setConflictCloud(null);
+        } else {
+          const ok = await pushToCloud(user.id);
+          if (ok) {
+            setConflictCloud(null);
+          }
+        }
+      } finally {
+        setConflictBusy(false);
+      }
+    },
+    [conflictCloud, user, applyPulledState, pushToCloud]
+  );
+
   const forceSignOut = useCallback(async () => {
     const supabase = getSupabaseBrowserClient();
     setSigningOut(true);
@@ -156,6 +342,8 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
       if (supabase) {
         await supabase.auth.signOut();
       }
+      syncedSessionUserRef.current = null;
+      setConflictCloud(null);
       localPlannerStorage.clear();
       setUser(null);
     } finally {
@@ -164,16 +352,33 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async (): Promise<boolean> => {
+    const current = localPlannerStorage.load();
+    if (current.dirty && user) {
+      setSigningOut(true);
+      const pushed = await pushToCloud(user.id);
+      setSigningOut(false);
+      if (!pushed) {
+        return false;
+      }
+    }
     await forceSignOut();
     return true;
-  }, [forceSignOut]);
+  }, [user, pushToCloud, forceSignOut]);
 
   const loadSample = useCallback(() => {
-    localPlannerStorage.save(getSampleState());
+    const sample = getSampleState();
+    localPlannerStorage.save({
+      ...sample,
+      dirty: true,
+    });
   }, []);
 
   const resetAll = useCallback(() => {
-    localPlannerStorage.save(EMPTY_STATE);
+    localPlannerStorage.save({
+      ...EMPTY_STATE,
+      syncedAt: localPlannerStorage.load().syncedAt,
+      dirty: true,
+    });
   }, []);
 
   const toggleCheckIn = useCallback(
@@ -201,7 +406,7 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
             { date: currentToday, topicId, blockHours, status },
           ];
         }
-        return { ...prev, checkInLog: nextLog };
+        return { ...prev, checkInLog: nextLog, dirty: true };
       });
     },
     [update]
@@ -300,6 +505,7 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
           topics: rebuilt.topics,
           checkInLog: rebuilt.checkInLog,
           snapshot: rebuilt.snapshot,
+          dirty: true,
         };
       });
     },
@@ -325,6 +531,7 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
           topics: rebuilt.topics,
           checkInLog: rebuilt.checkInLog,
           snapshot: rebuilt.snapshot,
+          dirty: true,
         };
       });
     },
@@ -351,6 +558,7 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
           topics: rebuilt.topics,
           checkInLog: rebuilt.checkInLog,
           snapshot: rebuilt.snapshot,
+          dirty: true,
         };
       });
     },
@@ -374,6 +582,7 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
           topics: rebuilt.topics,
           checkInLog: rebuilt.checkInLog,
           snapshot: rebuilt.snapshot,
+          dirty: true,
         };
       });
     },
@@ -403,6 +612,7 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
           topics: rebuilt.topics,
           checkInLog: rebuilt.checkInLog,
           snapshot: rebuilt.snapshot,
+          dirty: true,
         };
       });
     },
@@ -426,6 +636,7 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
           topics: rebuilt.topics,
           checkInLog: rebuilt.checkInLog,
           snapshot: rebuilt.snapshot,
+          dirty: true,
         };
       });
     },
@@ -447,6 +658,7 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
           topics: rebuilt.topics,
           checkInLog: rebuilt.checkInLog,
           snapshot: rebuilt.snapshot,
+          dirty: true,
         };
       });
     },
@@ -467,8 +679,11 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
       setOpenAddExam,
       accountEnabled: isSupabaseConfigured,
       user,
-      dirty: false,
+      dirty: state.dirty,
       signingOut,
+      hasConflict: conflictCloud !== null,
+      conflictBusy,
+      resolveConflict,
       signOut,
       forceSignOut,
       loadSample,
@@ -494,6 +709,9 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
       openAddExam,
       user,
       signingOut,
+      conflictCloud,
+      conflictBusy,
+      resolveConflict,
       signOut,
       forceSignOut,
       loadSample,

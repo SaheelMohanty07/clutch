@@ -39,6 +39,7 @@ export function SetupModal({
   onClose: () => void;
 }) {
   const firstInputRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLDivElement>(null);
   const [name, setName] = useState(initial.name ?? "");
   const [hoursPerDay, setHoursPerDay] = useState(String(initial.hoursPerDay));
   const [slackPct, setSlackPct] = useState(
@@ -58,6 +59,12 @@ export function SetupModal({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
+
+  useEffect(() => {
+    if (account.confirmSignOut) {
+      confirmRef.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [account.confirmSignOut]);
 
   function toggleWeekday(dayIndex: number) {
     setOffWeekdays((current) =>
@@ -273,7 +280,7 @@ export function SetupModal({
                   {account.dirty ? "Not synced. Will retry." : "Synced"}
                 </p>
                 {account.confirmSignOut && (
-                  <div className="account-confirm">
+                  <div className="account-confirm" ref={confirmRef}>
                     <p>Unsynced changes will be lost. Sign out anyway?</p>
                     <div className="account-confirm-actions">
                       <button
