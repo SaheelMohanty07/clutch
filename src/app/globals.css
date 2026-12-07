@@ -1496,6 +1496,57 @@ h1 {
   font-size: 13px;
 }
 
+.login-panel {
+  max-width: 440px;
+  margin: 24px auto 0;
+  padding: 24px;
+}
+
+.login-panel h1 {
+  margin-bottom: 4px;
+  font-size: 28px;
+  letter-spacing: -1px;
+}
+
+.login-panel .primary-button {
+  margin-top: 6px;
+}
+
+.auth-error {
+  margin: 0;
+  color: #ef7e76;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.auth-footer {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+  border-top: 1px solid #222622;
+  padding-top: 16px;
+}
+
+.text-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: #bef448;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.text-link.muted {
+  color: #858b86;
+}
+
+.text-link:hover {
+  text-decoration: underline;
+}
+
 @media (max-width: 680px) {
   .empty-actions {
     flex-direction: column;
