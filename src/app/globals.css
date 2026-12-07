@@ -1547,6 +1547,83 @@ h1 {
   text-decoration: underline;
 }
 
+.sidebar-bottom a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #858b86;
+  padding: 11px 12px;
+  font-size: 14px;
+  font-weight: 650;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: 160ms ease;
+}
+
+.sidebar-bottom a:hover {
+  color: #d9ddd7;
+  background: #151815;
+}
+
+.account-section {
+  margin: 22px 0;
+  border-top: 1px solid #222622;
+  padding-top: 16px;
+}
+
+.account-section > strong {
+  display: block;
+  font-size: 12px;
+}
+
+.account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.account-row span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #a7aca7;
+  font-size: 12px;
+}
+
+.account-status {
+  margin: 8px 0 0;
+  color: #858b86;
+  font-size: 11px;
+}
+
+.account-confirm {
+  margin-top: 12px;
+  border: 1px solid #6c3532;
+  border-radius: 10px;
+  background: #351b19;
+  padding: 12px;
+}
+
+.account-confirm p {
+  margin: 0;
+  color: #ef7e76;
+  font-size: 12px;
+}
+
+.account-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
 @media (max-width: 680px) {
   .empty-actions {
     flex-direction: column;

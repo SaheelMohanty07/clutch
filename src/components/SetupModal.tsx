@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { formatShortDate } from "@/lib/dayState";
@@ -15,12 +16,25 @@ export interface SetupValues {
   breakMinutes: number;
 }
 
+export interface SetupAccountProps {
+  enabled: boolean;
+  email: string | null;
+  dirty: boolean;
+  confirmSignOut: boolean;
+  signingOut: boolean;
+  onSignOut: () => void;
+  onForceSignOut: () => void;
+  onCancelSignOut: () => void;
+}
+
 export function SetupModal({
   initial,
+  account,
   onSave,
   onClose,
 }: {
   initial: SetupValues;
+  account: SetupAccountProps;
   onSave: (values: SetupValues) => void;
   onClose: () => void;
 }) {
@@ -238,6 +252,62 @@ export function SetupModal({
         >
           Rebuild my plan <Icon name="rotate" size={18} />
         </button>
+
+        {account.enabled && (
+          <div className="account-section">
+            <strong>Account</strong>
+            {account.email ? (
+              <>
+                <div className="account-row">
+                  <span>Signed in as {account.email}</span>
+                  <button
+                    type="button"
+                    className="setup-button"
+                    disabled={account.signingOut}
+                    onClick={account.onSignOut}
+                  >
+                    Sign out
+                  </button>
+                </div>
+                <p className="account-status">
+                  {account.dirty ? "Not synced. Will retry." : "Synced"}
+                </p>
+                {account.confirmSignOut && (
+                  <div className="account-confirm">
+                    <p>Unsynced changes will be lost. Sign out anyway?</p>
+                    <div className="account-confirm-actions">
+                      <button
+                        type="button"
+                        className="setup-button"
+                        onClick={account.onCancelSignOut}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className="danger-button"
+                        onClick={account.onForceSignOut}
+                      >
+                        Sign out
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="account-row">
+                <span>Guest mode</span>
+                <Link
+                  href="/login"
+                  className="setup-button"
+                  onClick={onClose}
+                >
+                  Sign in
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
       </section>
     </div>
   );

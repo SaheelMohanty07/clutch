@@ -9,8 +9,20 @@ import { Topbar } from "@/components/Topbar";
 import { formatHours, formatSnapshotUpdated } from "@/lib/dayState";
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { hydrated, state, snapshot, saveSetup } = usePlanner();
+  const {
+    hydrated,
+    state,
+    snapshot,
+    accountEnabled,
+    user,
+    dirty,
+    signingOut,
+    signOut,
+    forceSignOut,
+    saveSetup,
+  } = usePlanner();
   const [showSetup, setShowSetup] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -26,18 +38,44 @@ export function AppShell({ children }: { children: ReactNode }) {
     ? formatSnapshotUpdated(snapshot.loggedAt, snapshot.date, nowMs)
     : "PLAN UPDATED JUST NOW";
 
+  async function handleSignOut() {
+    const ok = await signOut();
+    if (ok) {
+      setConfirmSignOut(false);
+      setShowSetup(false);
+    } else {
+      setConfirmSignOut(true);
+      setShowSetup(true);
+    }
+  }
+
+  async function handleForceSignOut() {
+    await forceSignOut();
+    setConfirmSignOut(false);
+    setShowSetup(false);
+  }
+
   return (
     <div className="app-shell">
       <Sidebar
         name={state.profile.name}
         capacityLabel={`${formatHours(state.settings.hoursPerDay)} daily capacity`}
-        onOpenSetup={() => setShowSetup(true)}
+        accountEnabled={accountEnabled}
+        userEmail={user?.email ?? null}
+        onOpenSetup={() => {
+          setConfirmSignOut(false);
+          setShowSetup(true);
+        }}
+        onSignOut={handleSignOut}
       />
 
       <main>
         <Topbar
           updatedLabel={updatedLabel}
-          onOpenSetup={() => setShowSetup(true)}
+          onOpenSetup={() => {
+            setConfirmSignOut(false);
+            setShowSetup(true);
+          }}
         />
         <div className="content">{children}</div>
       </main>
@@ -55,6 +93,16 @@ export function AppShell({ children }: { children: ReactNode }) {
             startTime: state.settings.startTime,
             breakMinutes: state.settings.breakMinutes,
           }}
+          account={{
+            enabled: accountEnabled,
+            email: user?.email ?? null,
+            dirty,
+            confirmSignOut,
+            signingOut,
+            onSignOut: handleSignOut,
+            onForceSignOut: handleForceSignOut,
+            onCancelSignOut: () => setConfirmSignOut(false),
+          }}
           onSave={(vals) => {
             saveSetup(
               { name: vals.name },
@@ -68,7 +116,10 @@ export function AppShell({ children }: { children: ReactNode }) {
               }
             );
           }}
-          onClose={() => setShowSetup(false)}
+          onClose={() => {
+            setConfirmSignOut(false);
+            setShowSetup(false);
+          }}
         />
       )}
     </div>

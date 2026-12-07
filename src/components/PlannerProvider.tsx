@@ -30,6 +30,15 @@ import {
   subscribeStorage,
   type PlannerState,
 } from "@/lib/storage";
+import {
+  getSupabaseBrowserClient,
+  isSupabaseConfigured,
+} from "@/lib/supabase";
+
+export interface AuthUser {
+  id: string;
+  email: string;
+}
 
 interface PlannerContextValue {
   hydrated: boolean;
@@ -40,6 +49,12 @@ interface PlannerContextValue {
   hasData: boolean;
   openAddExam: boolean;
   setOpenAddExam: (open: boolean) => void;
+  accountEnabled: boolean;
+  user: AuthUser | null;
+  dirty: boolean;
+  signingOut: boolean;
+  signOut: () => Promise<boolean>;
+  forceSignOut: () => Promise<void>;
   loadSample: () => void;
   resetAll: () => void;
   toggleCheckIn: (
@@ -83,6 +98,31 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
     getServerSnapshot
   );
   const [openAddExam, setOpenAddExam] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
+
+  useEffect(() => {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+
+    let active = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      const u = data.session?.user;
+      setUser(u ? { id: u.id, email: u.email ?? "" } : null);
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      const u = session?.user;
+      setUser(u ? { id: u.id, email: u.email ?? "" } : null);
+    });
+
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
 
   const today = getTodayISO(hydrated ? state.dayOffset : 0);
   const hasData = state.exams.length > 0 || state.topics.length > 0;
@@ -108,6 +148,25 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
     },
     []
   );
+
+  const forceSignOut = useCallback(async () => {
+    const supabase = getSupabaseBrowserClient();
+    setSigningOut(true);
+    try {
+      if (supabase) {
+        await supabase.auth.signOut();
+      }
+      localPlannerStorage.clear();
+      setUser(null);
+    } finally {
+      setSigningOut(false);
+    }
+  }, []);
+
+  const signOut = useCallback(async (): Promise<boolean> => {
+    await forceSignOut();
+    return true;
+  }, [forceSignOut]);
 
   const loadSample = useCallback(() => {
     localPlannerStorage.save(getSampleState());
@@ -406,6 +465,12 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
       hasData,
       openAddExam,
       setOpenAddExam,
+      accountEnabled: isSupabaseConfigured,
+      user,
+      dirty: false,
+      signingOut,
+      signOut,
+      forceSignOut,
       loadSample,
       resetAll,
       toggleCheckIn,
@@ -427,6 +492,10 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
       plan,
       hasData,
       openAddExam,
+      user,
+      signingOut,
+      signOut,
+      forceSignOut,
       loadSample,
       resetAll,
       toggleCheckIn,

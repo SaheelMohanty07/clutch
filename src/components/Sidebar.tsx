@@ -18,14 +18,21 @@ function getInitials(name: string): string {
 export function Sidebar({
   name,
   capacityLabel,
+  accountEnabled,
+  userEmail,
   onOpenSetup,
+  onSignOut,
 }: {
   name?: string;
   capacityLabel: string;
+  accountEnabled: boolean;
+  userEmail: string | null;
   onOpenSetup: () => void;
+  onSignOut: () => void;
 }) {
   const pathname = usePathname();
-  const trimmedName = name?.trim() ?? "";
+  const displayName =
+    name?.trim() || (userEmail ? userEmail.split("@")[0] : "");
 
   return (
     <aside className="sidebar">
@@ -54,12 +61,20 @@ export function Sidebar({
           <Icon name="settings" />
           Setup
         </button>
+        {accountEnabled &&
+          (userEmail ? (
+            <button type="button" onClick={onSignOut}>
+              Sign out
+            </button>
+          ) : (
+            <Link href="/login">Sign in</Link>
+          ))}
         <div className="student">
-          {trimmedName ? (
+          {displayName ? (
             <>
-              <span>{getInitials(trimmedName)}</span>
+              <span>{getInitials(displayName)}</span>
               <div>
-                <strong>{trimmedName}</strong>
+                <strong>{displayName}</strong>
                 <small>{capacityLabel}</small>
               </div>
             </>
